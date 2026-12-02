@@ -1,3 +1,12 @@
+## [5.1.14](https://github.com/oclif/core/compare/5.1.13...5.1.14) (2026-12-02)
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn from 6.0.6 to 6.0.10 ([4b0068a](https://github.com/oclif/core/commit/4b0068af18b332480c1269b920eda117d38da5cf))
+
+
+
 ## [5.1.13](https://github.com/oclif/core/compare/5.1.12...5.1.13) (2026-12-02)
 
 
