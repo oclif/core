@@ -12,6 +12,7 @@ async function writePackage(dir: string, pjson: Record<string, unknown>) {
 }
 
 describe('findRoot', () => {
+  let tmp: string
   let dataDir: string
   let store: string
 
@@ -28,11 +29,18 @@ describe('findRoot', () => {
       path.join(store, `${name}@1.0.0`, 'node_modules', 'child'),
     )
     await symlink(real, path.join(dataDir, 'node_modules', name))
-    return realpath(real)
+    return real
   }
 
+  // The temporary directory as the file system names it (os.tmpdir() may return an alias of it, as /var for
+  // /private/var on macOS, or the 8.3 short name of a profile directory on Windows), so that every path of
+  // these tests, the ones findRoot returns and the ones expected, is built from the same name of it.
+  before(async () => {
+    tmp = await realpath(tmpdir())
+  })
+
   beforeEach(async () => {
-    dataDir = await mkdtemp(path.join(tmpdir(), 'find-root-'))
+    dataDir = await mkdtemp(path.join(tmp, 'find-root-'))
     store = path.join(dataDir, 'node_modules', '.pnpm')
     await writePackage(dataDir, {name: 'data', private: true})
     await writePackage(path.join(store, 'child@1.0.0', 'node_modules', 'child'), {
@@ -59,8 +67,6 @@ describe('findRoot', () => {
   it('finds the dependencies of a symlinked plugin with neither a main nor a "." export', async () => {
     await install('no-main', {exports: {'./commands': './index.js'}})
     const root = await findRoot('no-main', path.join(dataDir, 'package.json'))
-    expect(await findRoot('child', root!)).to.equal(
-      await realpath(path.join(store, 'child@1.0.0', 'node_modules', 'child')),
-    )
+    expect(await findRoot('child', root!)).to.equal(path.join(store, 'child@1.0.0', 'node_modules', 'child'))
   })
 })
