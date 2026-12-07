@@ -1,3 +1,12 @@
+## [5.1.17](https://github.com/oclif/core/compare/5.1.16...5.1.17) (2026-12-07)
+
+
+### Bug Fixes
+
+* return the real path of a plugin found without require.resolve ([caeaeaf](https://github.com/oclif/core/commit/caeaeaf51bac93a7fa602b5dae8d977b7fabad1f)), closes [#1659](https://github.com/oclif/core/issues/1659)
+
+
+
 ## [5.1.16](https://github.com/oclif/core/compare/5.1.15...5.1.16) (2026-12-07)
 
 
