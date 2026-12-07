@@ -1,3 +1,12 @@
+## [5.1.16](https://github.com/oclif/core/compare/5.1.15...5.1.16) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** bump minimatch from 11.0.8 to 11.0.10 ([a694750](https://github.com/oclif/core/commit/a694750c5e25af33ef45fa658b13c7dfc73de1a3))
+
+
+
 ## [5.1.15](https://github.com/oclif/core/compare/5.1.14...5.1.15) (2026-12-02)
 
 
