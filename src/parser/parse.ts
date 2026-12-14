@@ -309,7 +309,8 @@ export class Parser<
         throw new ArgInvalidOptionError(arg, input)
       }
 
-      ctx.token = token ?? {arg: name, input, type: 'arg'}
+      // Copy the token so custom parsers can't mutate `raw`, and name the arg actually being parsed.
+      ctx.token = token ? {...token, arg: name} : {arg: name, input, type: 'arg'}
       const parsed = await arg.parse(input, ctx, arg)
       pushValue(parsed, token)
       args[name] = parsed
