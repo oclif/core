@@ -1,3 +1,13 @@
+## [5.1.18](https://github.com/oclif/core/compare/5.1.17...5.1.18) (2026-12-15)
+
+
+### Bug Fixes
+
+* additional test coverage ([b30dfb2](https://github.com/oclif/core/commit/b30dfb23c5fc8abb6cfb656ffb049569a8b454d9))
+* keep parsed args in command line order in argv ([53376b5](https://github.com/oclif/core/commit/53376b5cc8210f9da650bc8eed1ea90b824a2a93))
+
+
+
 ## [5.1.17](https://github.com/oclif/core/compare/5.1.16...5.1.17) (2026-12-07)
 
 
