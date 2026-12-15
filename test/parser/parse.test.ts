@@ -970,6 +970,162 @@ See more help with --help`)
       expect(out.argv).to.deep.equal([100])
     })
 
+    describe('keeps argv in command line order', () => {
+      it('does not move parsed values ahead of string args', async () => {
+        const out = await parse(['x', '7', 'z'], {
+          args: {a: Args.string(), b: Args.integer(), c: Args.string()},
+        })
+        expect(out.args).to.deep.equal({a: 'x', b: 7, c: 'z'})
+        expect(out.argv).to.deep.equal(['x', 7, 'z'])
+      })
+
+      it('does not move boolean args ahead of string args', async () => {
+        const out = await parse(['x', 'true', 'z'], {
+          args: {a: Args.string(), b: Args.boolean(), c: Args.string()},
+        })
+        expect(out.argv).to.deep.equal(['x', true, 'z'])
+      })
+
+      it('keeps unmatched args in place when strict is false', async () => {
+        const out = await parse(['x', '7', 'extra1', 'extra2'], {
+          args: {a: Args.string(), b: Args.integer()},
+          strict: false,
+        })
+        expect(out.argv).to.deep.equal(['x', 7, 'extra1', 'extra2'])
+      })
+
+      it('does not reorder args that repeat a flag value', async () => {
+        const out = await parse(['--name', 'b', 'a', 'b'], {
+          args: {first: Args.string(), second: Args.string()},
+          flags: {name: Flags.string()},
+        })
+        expect(out.argv).to.deep.equal(['a', 'b'])
+      })
+
+      // Validation rejects unknown flags, so this calls the Parser directly to observe argv before validation.
+      it('keeps unknown flags in place among parsed args', async () => {
+        const out = await new parser.Parser({
+          args: {a: Args.string(), b: Args.integer(), c: Args.string()},
+          argv: ['x', '--bogus', '7', '--other', 'z'],
+          constraints: undefined,
+          context: undefined,
+          flags: {},
+          strict: false,
+        }).parse()
+        expect(out.argv).to.deep.equal(['x', '--bogus', 7, '--other', 'z'])
+        expect(out.nonExistentFlags).to.deep.equal(['--bogus', '--other'])
+      })
+
+      it('keeps "--" in place among parsed args when "--" is false', async () => {
+        const out = await parse(['x', '--', '7', 'z'], {
+          args: {a: Args.string(), b: Args.integer(), c: Args.string()},
+          strict: false,
+          '--': false,
+        })
+        expect(out.argv).to.deep.equal(['x', '--', 7, 'z'])
+      })
+
+      it('keeps parsed args after "--" in place', async () => {
+        const out = await parse(['x', '--', '7', '-z'], {
+          args: {a: Args.string(), b: Args.integer(), c: Args.string()},
+        })
+        expect(out.args).to.deep.equal({a: 'x', b: 7, c: '-z'})
+        expect(out.argv).to.deep.equal(['x', 7, '-z'])
+      })
+
+      it('keeps positions correct around short-flag clusters and --flag=value', async () => {
+        const out = await parse(['-vq', 'x', '--color=red', '7', '-n', 'c', 'z'], {
+          args: {a: Args.string(), b: Args.integer(), c: Args.string()},
+          flags: {
+            color: Flags.string(),
+            name: Flags.string({char: 'n'}),
+            quiet: Flags.boolean({char: 'q'}),
+            verbose: Flags.boolean({char: 'v'}),
+          },
+        })
+        expect(out.flags).to.deep.include({color: 'red', name: 'c', quiet: true, verbose: true})
+        expect(out.argv).to.deep.equal(['x', 7, 'z'])
+      })
+
+      it('keeps variadic and post-variadic args in order', async () => {
+        const out = await parse(['x', '1', '2', '3', 'z'], {
+          args: {
+            first: Args.string({required: true}),
+            rest: Args.integer({multiple: true}),
+            last: Args.string({required: true}),
+          },
+        })
+        expect(out.args).to.deep.equal({first: 'x', last: 'z', rest: [1, 2, 3]})
+        expect(out.argv).to.deep.equal(['x', 1, 2, 3, 'z'])
+      })
+
+      it('keeps variadic args in order around flags', async () => {
+        const out = await parse(['x', '1', '--name', 'n', '2', 'z'], {
+          args: {
+            first: Args.string({required: true}),
+            rest: Args.integer({multiple: true}),
+            last: Args.string({required: true}),
+          },
+          flags: {name: Flags.string()},
+        })
+        expect(out.argv).to.deep.equal(['x', 1, 2, 'z'])
+      })
+    })
+
+    describe('arg parser context token', () => {
+      it('reports the variadic arg name for every token it consumes', async () => {
+        const seen: Array<[string, string | undefined]> = []
+        const record = async (input: string, ctx: {token: {arg?: string}}) => {
+          seen.push([input, ctx.token.arg])
+          return input
+        }
+
+        await parse(['a', 'b', 'c', 'd'], {
+          args: {
+            first: Args.string({parse: record, required: true}),
+            rest: Args.string({multiple: true, parse: record}),
+            last: Args.string({parse: record, required: true}),
+          },
+        })
+        expect(seen).to.deep.equal([
+          ['a', 'first'],
+          ['b', 'rest'],
+          ['c', 'rest'],
+          ['d', 'last'],
+        ])
+      })
+
+      it('does not let a custom parser mutate the raw tokens', async () => {
+        const out = await parse(['a'], {
+          args: {
+            first: Args.string({
+              async parse(input, ctx) {
+                ctx.token.input = 'MUTATED'
+                return input
+              },
+            }),
+          },
+        })
+        expect(out.raw).to.deep.equal([{arg: 'first', input: 'a', type: 'arg'}])
+      })
+
+      it('gives each parse call its own token object', async () => {
+        const tokens: unknown[] = []
+        const out = await parse(['a'], {
+          args: {
+            first: Args.string({
+              async parse(input, ctx) {
+                tokens.push(ctx.token)
+                return input
+              },
+            }),
+          },
+        })
+        expect(tokens[0]).to.not.equal(out.raw[0])
+        expect(tokens[0]).to.deep.equal(out.raw[0])
+      })
+    })
+
     it('parse with a default does not parse default', async () => {
       const out = await parse([], {
         flags: {foo: Flags.string({parse: async (input) => input.toUpperCase(), default: 'baz'})},
