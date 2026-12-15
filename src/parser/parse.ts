@@ -261,16 +261,35 @@ export class Parser<
       this.raw.push({arg, input, type: 'arg'})
     }
 
-    const [{args, argv}, {flags, metadata}] = await Promise.all([this._args(), this._flags()])
+    const [{args, argv, argvInputs}, {flags, metadata}] = await Promise.all([this._args(), this._flags()])
     this._debugOutput(argv, args, flags)
 
-    const unsortedArgv = (
-      isDashdash ? [...argv, ...nonExistentFlags, '--'] : [...argv, ...nonExistentFlags]
-    ) as string[]
+    const unsortedArgv: unknown[] = isDashdash ? [...argv, ...nonExistentFlags, '--'] : [...argv, ...nonExistentFlags]
+    const unsortedArgvInputs: Array<string | undefined> = isDashdash
+      ? [...argvInputs, ...nonExistentFlags, '--']
+      : [...argvInputs, ...nonExistentFlags]
+
+    const rawPositions = new Map<string, number[]>()
+    for (const [index, input] of originalArgv.entries()) {
+      const positions = rawPositions.get(input)
+      if (positions) positions.push(index)
+      else rawPositions.set(input, [index])
+    }
+
+    const sortedArgv = unsortedArgv
+      .map((value, index) => {
+        const input = unsortedArgvInputs[index]
+        return {
+          position: input === undefined ? -1 : (rawPositions.get(input)?.shift() ?? -1),
+          value,
+        }
+      })
+      .sort((a, b) => a.position - b.position)
+      .map(({value}) => value)
 
     return {
       args: args as TArgs,
-      argv: unsortedArgv.sort((a, b) => originalArgv.indexOf(a) - originalArgv.indexOf(b)),
+      argv: sortedArgv,
       flags,
       metadata,
       nonExistentFlags,
@@ -278,12 +297,22 @@ export class Parser<
     }
   }
 
-  private async _args(): Promise<{args: Record<string, unknown>; argv: unknown[]}> {
+  private async _args(): Promise<{
+    args: Record<string, unknown>
+    argv: unknown[]
+    argvInputs: Array<string | undefined>
+  }> {
     const argv: unknown[] = []
+    const argvInputs: Array<string | undefined> = []
     const args = {} as Record<string, unknown>
     const tokens = this._argTokens
     let isStdinRead = false
     const ctx = this.context as ArgParserContext
+
+    const pushArgv = (value: unknown, input?: string) => {
+      argv.push(value)
+      argvInputs.push(input)
+    }
 
     const parseArgInput = async (name: string, arg: Arg<unknown>, input: string): Promise<void> => {
       if (arg.options && !arg.options.includes(input)) {
@@ -292,7 +321,7 @@ export class Parser<
 
       ctx.token = {arg: name, input, type: 'arg'}
       const parsed = await arg.parse(input, ctx, arg)
-      argv.push(parsed)
+      pushArgv(parsed, input)
       args[name] = parsed
     }
 
@@ -301,9 +330,9 @@ export class Parser<
       if (!arg.default && arg.default !== false) return
       const value = typeof arg.default === 'function' ? await arg.default() : arg.default
       if (Array.isArray(value)) {
-        for (const v of value) argv.push(v)
+        for (const v of value) pushArgv(v)
       } else {
-        argv.push(value)
+        pushArgv(value)
       }
 
       args[name] = value
@@ -333,7 +362,7 @@ export class Parser<
       // Append unmatched tokens to argv (for strict: false)
       for (const token of tokens) {
         if (args[token.arg] !== undefined) continue
-        argv.push(token.input)
+        pushArgv(token.input, token.input)
       }
     } else {
       const tokenInputs = tokens.map((t) => t.input)
@@ -380,7 +409,7 @@ export class Parser<
       }
     }
 
-    return {args, argv}
+    return {args, argv, argvInputs}
   }
 
   private _debugInput() {

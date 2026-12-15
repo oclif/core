@@ -282,6 +282,28 @@ describe('parse', () => {
       expect(out.argv).to.deep.equal(['foo'])
     })
 
+    it('preserves command-line order for typed args', async () => {
+      const out = await parse(['x', '7', 'z'], {
+        args: {a: Args.string(), b: Args.integer(), c: Args.string()},
+      })
+      expect(out.argv).to.deep.equal(['x', 7, 'z'])
+    })
+
+    it('preserves command-line order for boolean args', async () => {
+      const out = await parse(['x', 'true', 'z'], {
+        args: {a: Args.string(), b: Args.boolean(), c: Args.string()},
+      })
+      expect(out.argv).to.deep.equal(['x', true, 'z'])
+    })
+
+    it('preserves command-line order for typed and unmatched args', async () => {
+      const out = await parse(['x', '7', 'extra1', 'extra2'], {
+        args: {a: Args.string(), b: Args.integer()},
+        strict: false,
+      })
+      expect(out.argv).to.deep.equal(['x', 7, 'extra1', 'extra2'])
+    })
+
     describe('args', () => {
       it('requires required args with names', async () => {
         let message = ''
