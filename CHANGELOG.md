@@ -1,3 +1,12 @@
+## [5.1.20](https://github.com/oclif/core/compare/5.1.19...5.1.20) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** bump semver from 7.8.5 to 7.8.6 ([39111a8](https://github.com/oclif/core/commit/39111a81aee54384b09f4d00aad7145c4e6c4eed))
+
+
+
 ## [5.1.19](https://github.com/oclif/core/compare/5.1.18...5.1.19) (2026-12-24)
 
 
