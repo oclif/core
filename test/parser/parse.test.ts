@@ -1316,6 +1316,73 @@ See more help with --help`)
         args: {baz: Args.boolean({default: false})},
       })
       expect(out.args).to.deep.include({baz: false})
+      expect(out.argv).to.deep.equal([false])
+    })
+
+    for (const isRequired of [false, true]) {
+      for (const [label, run, expected] of [
+        [
+          'zero',
+          async () => parse([], {args: {value: Args.integer({default: 0, ignoreStdin: true, required: isRequired})}}),
+          0,
+        ],
+        [
+          'empty string',
+          async () => parse([], {args: {value: Args.string({default: '', ignoreStdin: true, required: isRequired})}}),
+          '',
+        ],
+        [
+          'function returning zero',
+          async () =>
+            parse([], {args: {value: Args.integer({default: async () => 0, ignoreStdin: true, required: isRequired})}}),
+          0,
+        ],
+        [
+          'function returning empty string',
+          async () =>
+            parse([], {args: {value: Args.string({default: async () => '', ignoreStdin: true, required: isRequired})}}),
+          '',
+        ],
+      ] as const) {
+        it(`uses ${label} as a default for a ${isRequired ? 'required' : 'optional'} argument`, async () => {
+          const out = await run()
+          expect(out.args).to.deep.equal({value: expected})
+          expect(out.argv).to.deep.equal([expected])
+        })
+      }
+    }
+
+    it('prefers explicit argument input over falsy defaults', async () => {
+      const out = await parse(['42', 'hello'], {
+        args: {
+          number: Args.integer({default: 0, ignoreStdin: true}),
+          text: Args.string({default: '', ignoreStdin: true}),
+        },
+      })
+      expect(out.args).to.deep.equal({number: 42, text: 'hello'})
+      expect(out.argv).to.deep.equal([42, 'hello'])
+    })
+
+    it('keeps null and undefined literal defaults absent', async () => {
+      const out = await parse([], {
+        args: {
+          nullValue: Args.custom<unknown>({})({default: null, ignoreStdin: true}),
+          undefinedValue: Args.string({default: undefined, ignoreStdin: true}),
+        },
+      })
+      expect(out.args).to.deep.equal({})
+      expect(out.argv).to.deep.equal([])
+    })
+
+    it('preserves null and undefined returned by default functions', async () => {
+      const out = await parse([], {
+        args: {
+          nullValue: Args.custom<unknown>({})({default: async () => null, ignoreStdin: true}),
+          undefinedValue: Args.string({default: async () => undefined, ignoreStdin: true}),
+        },
+      })
+      expect(out.args).to.deep.equal({nullValue: null, undefinedValue: undefined})
+      expect(out.argv).to.deep.equal([null, undefined])
     })
 
     it('accepts falsy flags', async () => {
