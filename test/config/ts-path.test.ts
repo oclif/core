@@ -1,4 +1,7 @@
 import {expect} from 'chai'
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import Module from 'node:module'
+import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import sinon from 'sinon'
 import * as tsNode from 'ts-node'
@@ -21,6 +24,9 @@ const DEFAULT_TS_CONFIG: Interfaces.TSConfig = {
     outDir: 'lib',
   },
 }
+
+type ModuleInternals = {_resolveFilename: (request: string, ...args: unknown[]) => string}
+const fakeTsx = globalThis as {__fakeTsxRegistered?: boolean}
 
 describe('tsPath', () => {
   beforeEach(() => {
@@ -99,5 +105,89 @@ describe('tsPath', () => {
     expect(result).to.equal(join(root, jsCompiled))
 
     delete settings.enableAutoTranspile
+  })
+
+  describe('native type stripping', () => {
+    let tmpRoot: string
+    const originalDescriptor = Object.getOwnPropertyDescriptor(process.features, 'typescript')
+
+    const setNativeTypeScript = (value: 'strip' | 'transform' | false | undefined) => {
+      Object.defineProperty(process.features, 'typescript', {configurable: true, enumerable: true, value})
+    }
+
+    // Simulates a project where ts-node cannot be resolved (it is a devDependency of this repo, so it always resolves otherwise)
+    const hideTsNode = () => {
+      const internals = Module as unknown as ModuleInternals
+      const original = internals._resolveFilename.bind(Module)
+      sinon.stub(internals, '_resolveFilename').callsFake((request: string, ...args: unknown[]) => {
+        if (request === 'ts-node') {
+          const error: NodeJS.ErrnoException = new Error(`Cannot find module '${request}'`)
+          error.code = 'MODULE_NOT_FOUND'
+          throw error
+        }
+
+        return original(request, ...args)
+      })
+    }
+
+    // Each test gets its own root because tsPath remembers the roots where a loader was already registered
+    beforeEach(() => {
+      tmpRoot = mkdtempSync(join(tmpdir(), 'oclif-ts-path-'))
+      mkdirSync(join(tmpRoot, 'src/hooks'), {recursive: true})
+      writeFileSync(join(tmpRoot, 'src/hooks/init.ts'), 'export default async function () {}\n')
+      delete fakeTsx.__fakeTsxRegistered
+    })
+
+    afterEach(() => {
+      if (originalDescriptor) Object.defineProperty(process.features, 'typescript', originalDescriptor)
+      // eslint-disable-next-line n/no-unsupported-features/node-builtins
+      else delete (process.features as {typescript?: unknown}).typescript
+      rmSync(tmpRoot, {force: true, recursive: true})
+      delete fakeTsx.__fakeTsxRegistered
+    })
+
+    it('should resolve to ts src when node can strip types and neither tsx nor ts-node is installed', async () => {
+      sinon.stub(util, 'readTSConfig').resolves(DEFAULT_TS_CONFIG)
+      hideTsNode()
+      setNativeTypeScript('strip')
+
+      const result = await configTsNode.tsPath(tmpRoot, jsCompiled)
+      expect(result).to.equal(join(tmpRoot, tsModule))
+    })
+
+    it('should fall back to compiled source when node cannot strip types and no loader is installed', async () => {
+      sinon.stub(util, 'readTSConfig').resolves(DEFAULT_TS_CONFIG)
+      hideTsNode()
+      setNativeTypeScript(undefined)
+
+      const result = await configTsNode.tsPath(tmpRoot, jsCompiled)
+      expect(result).to.equal(join(tmpRoot, jsCompiled))
+    })
+
+    it('should keep registering tsx when it is installed, even if node can strip types', async () => {
+      sinon.stub(util, 'readTSConfig').resolves(DEFAULT_TS_CONFIG)
+      hideTsNode()
+      setNativeTypeScript('strip')
+      const tsxApi = join(tmpRoot, 'node_modules/tsx/cjs/api')
+      mkdirSync(tsxApi, {recursive: true})
+      writeFileSync(
+        join(tmpRoot, 'node_modules/tsx/package.json'),
+        JSON.stringify({name: 'tsx', exports: {'./cjs/api': './cjs/api/index.js'}}),
+      )
+      writeFileSync(join(tsxApi, 'index.js'), 'exports.register = () => { globalThis.__fakeTsxRegistered = true }\n')
+
+      const result = await configTsNode.tsPath(tmpRoot, jsCompiled)
+      expect(fakeTsx.__fakeTsxRegistered).to.equal(true)
+      expect(result).to.equal(join(tmpRoot, tsModule))
+    })
+
+    it('should keep registering ts-node when it is installed, even if node can strip types', async () => {
+      sinon.stub(util, 'readTSConfig').resolves(DEFAULT_TS_CONFIG)
+      setNativeTypeScript('strip')
+
+      const result = await configTsNode.tsPath(tmpRoot, jsCompiled)
+      expect((tsNode.register as sinon.SinonStub).calledOnce).to.equal(true)
+      expect(result).to.equal(join(tmpRoot, tsModule))
+    })
   })
 })

@@ -99,11 +99,34 @@ async function registerTsx(root: string, moduleType: 'commonjs' | 'module' | und
   }
 }
 
+/**
+ * Node.js can run TypeScript itself (`process.features.typescript` is 'strip' or 'transform')
+ * when type stripping is enabled by default (22.18+, 24.12+, 25.2+) or by a flag.
+ */
+function hasNativeTypeScript(): boolean {
+  // The property is absent on older node versions, which reads as `undefined` (no native support).
+  // eslint-disable-next-line n/no-unsupported-features/node-builtins
+  return Boolean((process.features as {typescript?: unknown}).typescript)
+}
+
 async function registerTSNode(root: string, tsconfig: TSConfig): Promise<void> {
   if (REGISTERED.has(root)) return
 
   debug('registering ts-node at', root)
-  const tsNodePath = require.resolve('ts-node', {paths: [root, __dirname]})
+  let tsNodePath: string
+  try {
+    tsNodePath = require.resolve('ts-node', {paths: [root, __dirname]})
+  } catch (error) {
+    // Neither tsx nor ts-node is installed. If node runs TypeScript natively, no loader is needed:
+    // continue to the rootDir/outDir mapping. Otherwise keep the previous behavior (throw -> compiled source).
+    if (hasNativeTypeScript()) {
+      debug(`Could not find ts-node for ${root}. Relying on native TypeScript support in node ${process.version}.`)
+      return
+    }
+
+    throw error
+  }
+
   debug('ts-node path:', tsNodePath)
 
   let tsNode: typeof TSNode
