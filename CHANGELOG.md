@@ -1,3 +1,12 @@
+## [5.1.22](https://github.com/oclif/core/compare/5.1.21...5.1.22) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** bump js-yaml from 3.15.2 to 3.15.3 ([e19f377](https://github.com/oclif/core/commit/e19f377b55212b3cedc3a945e538eb5766b3d5c3))
+
+
+
 ## [5.1.21](https://github.com/oclif/core/compare/5.1.20...5.1.21) (2027-01-01)
 
 
