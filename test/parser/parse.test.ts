@@ -1487,6 +1487,37 @@ See more help with --help`)
       })
       expect(out.flags.foo).to.equal('myopt')
     })
+
+    it('accepts multiple flag env var as an array', async () => {
+      process.env.TEST_FOO = 'myopt'
+      try {
+        const out = await parse([], {
+          flags: {foo: Flags.string({multiple: true, env: 'TEST_FOO'})},
+        })
+        expect(out.flags.foo).to.deep.equal(['myopt'])
+      } finally {
+        delete process.env.TEST_FOO
+      }
+    })
+
+    it('splits multiple flag env var on the delimiter', async () => {
+      process.env.TEST_FOO = 'myopt, myotheropt'
+      try {
+        const out = await parse([], {
+          flags: {
+            foo: Flags.string({
+              multiple: true,
+              delimiter: ',',
+              options: ['myopt', 'myotheropt'],
+              env: 'TEST_FOO',
+            }),
+          },
+        })
+        expect(out.flags.foo).to.deep.equal(['myopt', 'myotheropt'])
+      } finally {
+        delete process.env.TEST_FOO
+      }
+    })
   })
 
   describe('url flag', () => {

@@ -572,12 +572,18 @@ export class Parser<
         if (fws.inputFlag.flag.type === 'option' && valueFromEnv) {
           return {
             ...fws,
-            valueFunction: async (i: FlagWithStrategy) =>
-              parseFlagOrThrowError(
-                validateOptions(i.inputFlag.flag as OptionFlag<any>, valueFromEnv),
-                i.inputFlag.flag,
-                this.context,
-              ),
+            valueFunction: async (i: FlagWithStrategy) => {
+              const flag = i.inputFlag.flag as OptionFlag<any>
+              const parseValue = async (value: string) =>
+                parseFlagOrThrowError(validateOptions(flag, value), flag, this.context)
+              if (!flag.multiple) return parseValue(valueFromEnv)
+              // A multiple flag resolves to an array, also when it comes from the
+              // environment. Split on the delimiter, as on the command line.
+              const values = flag.delimiter
+                ? valueFromEnv.split(flag.delimiter).map((value) => value.trim())
+                : [valueFromEnv]
+              return Promise.all(values.map(async (value) => parseValue(value)))
+            },
           }
         }
 
