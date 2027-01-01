@@ -318,7 +318,7 @@ export class Parser<
 
     const applyDefault = async (name: string, arg: Arg<unknown>): Promise<void> => {
       if (args[name] !== undefined) return
-      if (!arg.default && arg.default !== false) return
+      if (arg.default === undefined || arg.default === null) return
       const value = typeof arg.default === 'function' ? await arg.default() : arg.default
       if (Array.isArray(value)) {
         for (const v of value) pushValue(v)

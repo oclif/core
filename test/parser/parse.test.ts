@@ -1316,6 +1316,40 @@ See more help with --help`)
         args: {baz: Args.boolean({default: false})},
       })
       expect(out.args).to.deep.include({baz: false})
+      expect(out.argv).to.deep.equal([false])
+    })
+
+    it('applies falsy positional defaults, including required arguments', async () => {
+      const out = await parse([], {
+        args: {
+          number: Args.integer({default: 0, ignoreStdin: true, required: true}),
+          text: Args.string({default: '', ignoreStdin: true}),
+        },
+      })
+      expect(out.args).to.deep.equal({number: 0, text: ''})
+      expect(out.argv).to.deep.equal([0, ''])
+    })
+
+    it('prefers explicit argument input over falsy defaults', async () => {
+      const out = await parse(['42', 'hello'], {
+        args: {
+          number: Args.integer({default: 0, ignoreStdin: true}),
+          text: Args.string({default: '', ignoreStdin: true}),
+        },
+      })
+      expect(out.args).to.deep.equal({number: 42, text: 'hello'})
+      expect(out.argv).to.deep.equal([42, 'hello'])
+    })
+
+    it('keeps null and undefined literal defaults absent', async () => {
+      const out = await parse([], {
+        args: {
+          nullValue: Args.custom<unknown>({})({default: null, ignoreStdin: true}),
+          undefinedValue: Args.string({default: undefined, ignoreStdin: true}),
+        },
+      })
+      expect(out.args).to.deep.equal({})
+      expect(out.argv).to.deep.equal([])
     })
 
     it('accepts falsy flags', async () => {
